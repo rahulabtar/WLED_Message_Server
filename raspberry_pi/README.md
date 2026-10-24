@@ -106,6 +106,15 @@ to `http://127.0.0.1:5000`. Forward the whole hostname so both
 `/ledmessageboard` and `/sent/...` reach Flask. No tunnel credentials belong in
 this repository. Stop the old PC connector when cutting over to the Pi.
 
+For the existing locally managed message-board tunnel, `cloudflared.yml` contains
+the non-secret hostname routing configuration. Install it as
+`/etc/cloudflared/config.yml` and restart `cloudflared`. Its existing service uses
+`--token-file /etc/cloudflared/token`; keep that token file root-readable only and
+outside Git. Validate routing before installing with
+`cloudflared tunnel --config raspberry_pi/cloudflared.yml ingress validate`.
+The supplied hostname and tunnel ID are specific to this deployment; edit both
+if deploying another tunnel.
+
 ## Updates and backups
 
 After pulling updates, install requirements again and restart the service.

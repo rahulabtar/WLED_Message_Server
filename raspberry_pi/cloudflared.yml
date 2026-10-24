@@ -1,0 +1,6 @@
+# Authentication remains in /etc/cloudflared/token, outside this repository.
+tunnel: 10dea8e1-cd44-466f-8f2c-eb12a279b404
+ingress:
+  - hostname: rahulsinghprojects.dev
+    service: http://127.0.0.1:5000
+  - service: http_status:404
