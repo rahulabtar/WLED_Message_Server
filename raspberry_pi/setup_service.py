@@ -33,7 +33,7 @@ StartLimitIntervalSec=0
 Type=simple
 User={account.pw_name}
 Group={pwd.getpwuid(account.pw_uid).pw_gid}
-WorkingDirectory={systemd_quote(root)}
+WorkingDirectory={str(root).replace('%', '%%')}
 Environment=PYTHONUNBUFFERED=1
 EnvironmentFile=-/etc/default/wled-message-server
 ExecStart={systemd_quote(python)} {systemd_quote(root / 'raspberry_pi' / 'run_server.py')}
