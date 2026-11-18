@@ -3,6 +3,16 @@
 A personal LED message board that brings messages from a web browser into my
 room. Pick a color, preview your message, and send it to a WLED-powered display.
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=VIDEO_ID">
+    <img
+      src="https://img.youtube.com/vi/VIDEO_ID/hqdefault.jpg"
+      width="600"
+      alt="Watch the LED message board demo"
+    >
+  </a>
+</p>
+
 This project brings together my work with LED lighting and Python: a Flask web
 interface, a persistent message queue, and a playback scheduler that can run on
 Raspberry Pi OS Lite.
@@ -18,13 +28,7 @@ Raspberry Pi OS Lite.
      Do not link a live submission form until deployment access controls are ready. -->
 
 ## 👋 Send a message to the board
-
-Enter your name, write a short message, and choose its color. The browser preview
-shows an approximation of the scrolling animation before you send it.
-
-Once submitted, the message is saved for playback on the physical display. A
-confirmation page plays the animation again with a little confetti. Confirmation
-means the message is queued; the board may still be asleep or temporarily offline.
+https://rahulsinghprojects.dev/ledmessageboard
 
 ## ⚙️ How it works
 
@@ -85,9 +89,6 @@ or the server restarts.
 - **Running without a desktop:** the Pi launcher uses Waitress, prevents duplicate
   launchers against the same database, and supports automatic startup with systemd.
 
-The project includes regression tests for scheduling, daylight saving boundaries,
-queue ordering, database migration, and connection failures. Tests use temporary
-storage and mocked WLED requests rather than controlling the real board.
 
 [Read more about the code and design choices →](docs/how-it-works.md)
 
