@@ -50,14 +50,3 @@ The Pi launcher reads environment variables; the Windows `python app.py` entry
 point uses the constants directly. Neither entry point automatically loads a
 `.env` file. The existing WLED effect settings target the original hardware and
 are not a universal display configuration.
-
-## Tests and limitations
-
-`python -m unittest test_playback` exercises scheduling, daylight saving time,
-database migration, failure recovery, playlist behavior, and route validation.
-Tests mock HTTP requests and use temporary databases; they do not certify real
-hardware behavior or perform a security audit.
-
-Completed messages remain in the database until an operator deletes them.
-There is no moderation dashboard, account system, automatic retention policy,
-or content moderation. Basic submission throttling, duplicate detection, and a hidden bot field are enabled. See [SECURITY.md](../SECURITY.md) before deployment.
