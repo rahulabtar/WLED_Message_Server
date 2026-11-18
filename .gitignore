@@ -8,3 +8,4 @@ __pycache__/
 *.db-*
 *.db.lock
 raspberry_pi/wled-message-server.service
+raspberry_pi/cloudflared.local.yml

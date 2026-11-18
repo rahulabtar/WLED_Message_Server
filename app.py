@@ -7,8 +7,16 @@ from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import random
+import secrets
+import hashlib
+import hmac
+import ipaddress
 import time
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024
+TRUST_CLOUDFLARE = False
+RATE_MINUTE = 3
+RATE_HOUR = 10
 WLED_IP = "192.168.1.180"
 WLED_URL = f"http://{WLED_IP}/json/state"
 WLED_TIMEOUT = 5
@@ -88,6 +96,13 @@ def init_database():
             conn.execute("ALTER TABLE messages ADD COLUMN display_count INTEGER NOT NULL DEFAULT 0")
         if "last_displayed_at" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN last_displayed_at REAL")
+        if "confirmation_token" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN confirmation_token TEXT")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS confirmation_tokens ON messages(confirmation_token)")
+        conn.execute("CREATE TABLE IF NOT EXISTS spam_settings (id INTEGER PRIMARY KEY CHECK(id=1), secret TEXT NOT NULL)")
+        conn.execute("INSERT OR IGNORE INTO spam_settings VALUES (1, ?)", (secrets.token_hex(32),))
+        conn.execute("CREATE TABLE IF NOT EXISTS submissions (visitor TEXT NOT NULL, submitted_at REAL NOT NULL)")
+        conn.execute("CREATE INDEX IF NOT EXISTS submissions_time ON submissions(submitted_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS delivery_order ON messages(display_count, next_replay, submitted_at)")
 
 
@@ -294,6 +309,8 @@ def message_worker():
     while True:
         scheduler.tick()
         # First displays drain without an additional five-second gap.
+        with database_connection() as conn:
+            conn.execute("DELETE FROM submissions WHERE submitted_at <= ?", (time.time() - 3600,))
         time.sleep(0 if scheduler.connected and scheduler.mode == "message" else POLL_INTERVAL)
 
 
@@ -425,6 +442,7 @@ HTML = """
         {% else %}
         <h1>&#128161; Send Rahul a Message on the LED Message Board</h1>
         <form id="messageForm" method="POST" action="{{ url_for('home') }}">
+            <div hidden aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
             <label for="name">Name</label>
             <input type="text" id="name" name="name" placeholder="Your name" maxlength="20" required>
             <label for="message">Message</label>
@@ -507,6 +525,8 @@ HTML = """
 @app.route("/ledmessageboard", methods=["GET", "POST"])
 def home():
     if request.method == "POST":
+        if request.form.get('website', ''):
+            return "Submission rejected.", 400
         name = request.form["name"]
         message = request.form["message"]
         color = request.form["color"]
@@ -521,38 +541,62 @@ def home():
         if len(color) != 7 or color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in color[1:]):
             return "Invalid color.", 400
         now = time.time()
+        confirmation_token = secrets.token_urlsafe(32)
         with database_connection() as conn:
             # Serialize capacity checking and insertion across simultaneous requests.
             conn.execute("BEGIN IMMEDIATE")
+            conn.execute("DELETE FROM submissions WHERE submitted_at <= ?", (now - 3600,))
+            address = request.remote_addr or 'unknown'
+            if TRUST_CLOUDFLARE and address in ('127.0.0.1', '::1'):
+                try:
+                    address = str(ipaddress.ip_address(request.headers.get('CF-Connecting-IP', '')))
+                except ValueError:
+                    return "Missing valid visitor address.", 400
+            secret = conn.execute("SELECT secret FROM spam_settings WHERE id=1").fetchone()[0]
+            visitor = hmac.new(bytes.fromhex(secret), address.encode(), hashlib.sha256).hexdigest()
+            minute, hour = conn.execute("SELECT COALESCE(SUM(submitted_at > ?), 0), COUNT(*) FROM submissions WHERE visitor=?", (now - 60, visitor)).fetchone()
+            if minute >= RATE_MINUTE or hour >= RATE_HOUR:
+                return "Please wait before sending another message.", 429, {'Retry-After': '60' if minute >= RATE_MINUTE else '3600'}
+            duplicate = conn.execute("SELECT 1 FROM messages WHERE name=? AND message=? AND submitted_at>? LIMIT 1", (name, message, now - 600)).fetchone()
+            if duplicate:
+                return "This message was already submitted. Please wait before sending it again.", 429, {'Retry-After': '600'}
             count = conn.execute("SELECT COUNT(*) FROM messages WHERE display_count < ?",
                                  (MAX_DISPLAYS,)).fetchone()[0]
             if count >= MAX_QUEUE_SIZE:
                 return "Message queue is currently full. Try again later.", 429
             cursor = conn.execute("""
-                INSERT INTO messages (name, message, color, submitted_at, next_replay)
-                VALUES (?, ?, ?, ?, ?)
-            """, (name, message, color, now, now))
-            message_id = cursor.lastrowid
-        return redirect(url_for("sent", message_id=message_id), code=303)
+                INSERT INTO messages (name, message, color, submitted_at, next_replay, confirmation_token)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (name, message, color, now, now, confirmation_token))
+            conn.execute("INSERT INTO submissions VALUES (?, ?)", (visitor, now))
+        response = redirect(url_for("sent", token=confirmation_token), code=303)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     return render_template_string(HTML, sent=False)
 
 
-@app.route("/sent/<int:message_id>")
-def sent(message_id):
+@app.route("/sent/<token>")
+def sent(token):
+    if len(token) != 43 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in token):
+        abort(404)
     conn = sqlite3.connect(DB_FILE)
     try:
         row = conn.execute(
-            "SELECT name, message, color FROM messages WHERE id = ?",
-            (message_id,),
+            "SELECT name, message, color FROM messages WHERE confirmation_token = ?",
+            (token,),
         ).fetchone()
     finally:
         conn.close()
     if row is None:
         abort(404)
     submitted = dict(zip(("name", "message", "color"), row))
-    return render_template_string(
+    response = app.make_response(render_template_string(
         HTML, sent=True, submitted=submitted, quote=random.choice(RAHUL_QUOTES)
-    )
+    ))
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return response
 
 
 if __name__ == "__main__":

@@ -106,14 +106,15 @@ to `http://127.0.0.1:5000`. Forward the whole hostname so both
 `/ledmessageboard` and `/sent/...` reach Flask. No tunnel credentials belong in
 this repository. Stop the old PC connector when cutting over to the Pi.
 
-For the existing locally managed message-board tunnel, `cloudflared.yml` contains
-the non-secret hostname routing configuration. Install it as
-`/etc/cloudflared/config.yml` and restart `cloudflared`. Its existing service uses
-`--token-file /etc/cloudflared/token`; keep that token file root-readable only and
-outside Git. Validate routing before installing with
-`cloudflared tunnel --config raspberry_pi/cloudflared.yml ingress validate`.
-The supplied hostname and tunnel ID are specific to this deployment; edit both
-if deploying another tunnel.
+The tracked `cloudflared.yml` is a generic template. Copy it to
+`raspberry_pi/cloudflared.local.yml` (ignored by Git), then replace
+`YOUR_TUNNEL_ID` and `messages.example.com` with your deployment values.
+Validate the local file with
+`cloudflared tunnel --config raspberry_pi/cloudflared.local.yml ingress validate`
+before installing it as `/etc/cloudflared/config.yml` and restarting cloudflared.
+Keep authentication tokens outside Git, such as `/etc/cloudflared/token`, with
+root-only read permissions. Existing installed tunnel configuration is unaffected
+by changes to this repository template.
 
 ## Updates and backups
 
@@ -122,3 +123,12 @@ Back up `messages.db` with the service stopped, then start it again. The Pi
 launcher prevents duplicate Pi launchers using the same database, but cannot
 prevent a separately running Windows app or another database from controlling
 the same WLED device.
+
+## Spam protection behind Cloudflare Tunnel
+
+For a localhost-only service reached exclusively through cloudflared, add
+`TRUST_CLOUDFLARE=1` and `HOST=127.0.0.1` to the service environment file. This
+uses Cloudflare visitor addresses for the 3/minute and 10/hour submission limits.
+Leave trust disabled for direct LAN access. Shared public IPs share a limit.
+Duplicate names/messages are blocked for 10 minutes; a hidden field rejects
+simple bots. No third-party CAPTCHA is required.

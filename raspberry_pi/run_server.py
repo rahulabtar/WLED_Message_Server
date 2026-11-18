@@ -15,6 +15,9 @@ def configure():
     app.WLED_IP = os.environ.get("WLED_IP", app.WLED_IP)
     app.WLED_URL = f"http://{app.WLED_IP}/json/state"
     app.TIMEZONE = os.environ.get("TIMEZONE", app.TIMEZONE)
+    app.TRUST_CLOUDFLARE = os.environ.get("TRUST_CLOUDFLARE", "0") == "1"
+    if app.TRUST_CLOUDFLARE and os.environ.get("HOST", "127.0.0.1") not in ('127.0.0.1', '::1'):
+        raise ValueError("Cloudflare header trust requires a loopback listener")
     app.DB_FILE = str(Path(os.environ.get("DB_FILE", app.DB_FILE)).expanduser().resolve())
     app.validate_config()
 

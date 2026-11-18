@@ -198,9 +198,51 @@ class SchedulerTests(unittest.TestCase):
             self.assertEqual(client.post('/ledmessageboard', data=data).status_code, 429)
             with app.database_connection() as conn:
                 conn.execute('UPDATE messages SET display_count=4')
+            data['message'] = 'Another message'
             self.assertEqual(client.post('/ledmessageboard', data=data).status_code, 303)
-        self.assertEqual(client.get('/sent/1').status_code, 200)
+        self.assertEqual(client.get('/sent/1').status_code, 404)
         self.assertEqual(client.get('/sent/9999').status_code, 404)
+
+    def test_private_confirmation_links(self):
+        client = app.app.test_client()
+        data = {'name': 'Test', 'message': 'Private example', 'color': '#ff0000'}
+        first = client.post('/ledmessageboard', data=data).headers['Location']
+        data['message'] = 'Second example'
+        second = client.post('/ledmessageboard', data=data).headers['Location']
+        self.assertNotEqual(first, second)
+        self.assertEqual(len(first.rsplit('/', 1)[1]), 43)
+        app.init_database()
+        response = client.get(first)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'Private example', response.data)
+        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.assertEqual(response.headers['Referrer-Policy'], 'no-referrer')
+        self.assertEqual(client.get('/sent/' + 'x' * 43).status_code, 404)
+
+    def test_spam_checks_and_persistence(self):
+        client = app.app.test_client()
+        data = {'name': 'Test', 'message': 'Hello', 'color': '#ff0000'}
+        self.assertEqual(client.post('/ledmessageboard', data={**data, 'website': 'bot'}).status_code, 400)
+        self.assertEqual(client.post('/ledmessageboard', data=data).status_code, 303)
+        self.assertEqual(client.post('/ledmessageboard', data=data).status_code, 429)
+        for text in ('Two', 'Three'):
+            self.assertEqual(client.post('/ledmessageboard', data={**data, 'message': text}).status_code, 303)
+        app.init_database()
+        self.assertEqual(client.post('/ledmessageboard', data={**data, 'message': 'Four'}, headers={'CF-Connecting-IP': '203.0.113.4'}).status_code, 429)
+        with app.database_connection() as conn:
+            self.assertNotEqual(conn.execute('SELECT visitor FROM submissions LIMIT 1').fetchone()[0], '127.0.0.1')
+            conn.execute('UPDATE submissions SET submitted_at=submitted_at-3601')
+        self.assertEqual(client.post('/ledmessageboard', data={**data, 'message': 'Four'}).status_code, 303)
+
+    def test_trusted_proxy_and_hour_limit(self):
+        client = app.app.test_client()
+        data = {'name': 'Test', 'message': 'Hello', 'color': '#ff0000'}
+        with patch.object(app, 'TRUST_CLOUDFLARE', True), patch.object(app, 'RATE_HOUR', 1):
+            self.assertEqual(client.post('/ledmessageboard', data=data).status_code, 400)
+            self.assertEqual(client.post('/ledmessageboard', data=data, headers={'CF-Connecting-IP': '203.0.113.4'}).status_code, 303)
+            data['message'] = 'Other'
+            self.assertEqual(client.post('/ledmessageboard', data=data, headers={'CF-Connecting-IP': '203.0.113.4'}).status_code, 429)
+            self.assertEqual(client.post('/ledmessageboard', data=data, headers={'CF-Connecting-IP': '203.0.113.5'}).status_code, 303)
 
 
 if __name__ == '__main__':
