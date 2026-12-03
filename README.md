@@ -3,6 +3,7 @@
 A personal LED message board that brings messages from a web browser into my
 room. Pick a color, preview your message, and send it to a WLED-powered display.
 
+## 👉 CLick here to watch a demo video!
 <p align="center">
   <a href="https://www.youtube.com/watch?v=uirFU1PTtEM">
     <img
