@@ -4,11 +4,11 @@ A personal LED message board that brings messages from a web browser into my
 room. Pick a color, preview your message, and send it to a WLED-powered display.
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=VIDEO_ID">
+  <a href="https://www.youtube.com/watch?v=uirFU1PTtEM">
     <img
-      src="https://img.youtube.com/vi/VIDEO_ID/hqdefault.jpg"
+      src="https://img.youtube.com/vi/uirFU1PTtEM/hqdefault.jpg"
       width="600"
-      alt="Watch the LED message board demo"
+      alt="CLick here to watch the board demo"
     >
   </a>
 </p>
